@@ -6,10 +6,10 @@ class Database:
         os.makedirs(os.path.dirname(db_name), exist_ok=True)
         self.conn = sqlite3.connect(db_name)
         self.create_tables()
+        self.migrate_schema()
 
     def create_tables(self):
         cursor = self.conn.cursor()
-        # Tabela de páginas
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS pages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -17,10 +17,9 @@ class Database:
                 content TEXT,
                 scroll_pos INTEGER DEFAULT 0,
                 cursor_pos INTEGER DEFAULT 0,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                position INTEGER DEFAULT 0
             )
         ''')
-        # Tabela de metadados do app
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS settings (
                 key TEXT PRIMARY KEY,
@@ -29,5 +28,10 @@ class Database:
         ''')
         self.conn.commit()
 
-    def get_connection(self):
-        return self.conn
+    def migrate_schema(self):
+        cursor = self.conn.cursor()
+        cursor.execute("PRAGMA table_info(pages)")
+        columns = [info[1] for info in cursor.fetchall()]
+        if 'position' not in columns:
+            cursor.execute("ALTER TABLE pages ADD COLUMN position INTEGER DEFAULT 0")
+            self.conn.commit()

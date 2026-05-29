@@ -1,54 +1,103 @@
-from PySide6.QtWidgets import QFrame, QVBoxLayout, QLabel, QListWidget, QPushButton, QInputDialog, QMessageBox
-from PySide6.QtCore import Qt, Signal  # Adicionado o 'Qt' aqui
+from PySide6.QtWidgets import QFrame, QVBoxLayout, QLabel, QListWidget, QPushButton, QHBoxLayout, QMenu, QAbstractItemView
+from PySide6.QtCore import Qt, Signal, QTimer
+from .dialogs import CustomInputDialog
 
 class Sidebar(QFrame):
     page_selected = Signal(int)
-    page_added = Signal()
-    page_deleted = Signal()
 
     def __init__(self, repo, parent=None):
         super().__init__(parent)
         self.setObjectName("Sidebar")
-        self.setFixedWidth(240)
+        self.setFixedWidth(250)
         self.repo = repo
         
         layout = QVBoxLayout(self)
         
+        header = QHBoxLayout()
         title = QLabel("PÁGINAS")
         title.setObjectName("SidebarTitle")
+        self.btn_close = QPushButton("◂")
+        self.btn_close.setFixedSize(30, 30)
+        self.btn_close.setCursor(Qt.PointingHandCursor)
+        self.btn_close.setStyleSheet("border:none; color:gray; font-size:18px;")
         
-        self.page_list = QListWidget()
+        header.addWidget(title)
+        header.addStretch()
+        header.addWidget(self.btn_close)
+        
+        self.list = QListWidget()
+        self.list.setDragEnabled(True)
+        self.list.setAcceptDrops(True)
+        self.list.setDragDropMode(QAbstractItemView.InternalMove)
+        
+        self.list.model().rowsMoved.connect(lambda: QTimer.singleShot(100, self.on_reorder))
+        
         self.btn_new = QPushButton("+ Nova Página")
         self.btn_new.setObjectName("NewPageBtn")
+        self.btn_new.setCursor(Qt.PointingHandCursor)
         
-        layout.addWidget(title)
-        layout.addWidget(self.page_list)
+        layout.addLayout(header)
+        layout.addWidget(self.list)
         layout.addWidget(self.btn_new)
         
-        self.btn_new.clicked.connect(self.add_page)
-        self.page_list.itemClicked.connect(self.on_item_clicked)
-        
-        # Agora o Qt.CustomContextMenu funcionará
-        self.page_list.setContextMenuPolicy(Qt.CustomContextMenu)
-        
-        self.refresh_pages()
+        self.list.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.list.customContextMenuRequested.connect(self.show_menu)
+        self.list.currentRowChanged.connect(self.on_row_changed)
 
-    def refresh_pages(self):
-        self.page_list.clear()
+    def refresh(self):
+        self.list.blockSignals(True)
+        self.list.clear()
         pages = self.repo.get_all_pages()
         for pid, title in pages:
-            # Adiciona o item e armazena o ID da página nos dados do item
-            self.page_list.addItem(str(title))
-            item = self.page_list.item(self.page_list.count() - 1)
+            self.list.addItem(str(title))
+            item = self.list.item(self.list.count() - 1)
             item.setData(Qt.UserRole, pid)
+        self.list.blockSignals(False)
 
-    def add_page(self):
-        title, ok = QInputDialog.getText(self, "Nova Página", "Título da página:")
-        if ok and title:
-            self.repo.create_page(title)
-            self.refresh_pages()
-            self.page_added.emit()
+    def on_row_changed(self, index):
+        if index < 0: return
+        item = self.list.item(index)
+        if item:
+            pid = item.data(Qt.UserRole)
+            self.page_selected.emit(pid)
 
-    def on_item_clicked(self, item):
+    def set_active_page(self, pid):
+        self.list.blockSignals(True)
+        for i in range(self.list.count()):
+            item = self.list.item(i)
+            font = item.font()
+            if item.data(Qt.UserRole) == pid:
+                font.setBold(True)
+                self.list.setCurrentRow(i)
+            else:
+                font.setBold(False)
+            item.setFont(font)
+        self.list.blockSignals(False)
+
+    def on_reorder(self):
+        for i in range(self.list.count()):
+            item = self.list.item(i)
+            pid = item.data(Qt.UserRole)
+            self.repo.update_position(pid, i)
+
+    def show_menu(self, pos):
+        item = self.list.itemAt(pos)
+        if not item: return
         pid = item.data(Qt.UserRole)
-        self.page_selected.emit(pid)
+        
+        menu = QMenu(self)
+        ren = menu.addAction("Renomear")
+        rem = menu.addAction("Excluir")
+        
+        act = menu.exec(self.list.mapToGlobal(pos))
+        if act == ren:
+            d = CustomInputDialog("Renomear", "Novo título:", self)
+            if d.exec():
+                self.repo.update_title(pid, d.get_text())
+                self.refresh()
+                if hasattr(self.window(), 'current_pid'):
+                    self.set_active_page(self.window().current_pid)
+        elif act == rem:
+            self.repo.delete_page(pid)
+            self.refresh()
+            self.window().load_last_or_empty()
