@@ -1,4 +1,5 @@
 from PySide6.QtWidgets import QFrame, QVBoxLayout, QLabel, QListWidget, QPushButton, QHBoxLayout, QMenu, QAbstractItemView
+from PySide6.QtGui import QFont
 from PySide6.QtCore import Qt, Signal, QTimer
 from .dialogs import CustomInputDialog
 
@@ -12,31 +13,23 @@ class Sidebar(QFrame):
         self.repo = repo
         
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
         
-        header = QHBoxLayout()
-        title = QLabel("PÁGINAS")
-        title.setObjectName("SidebarTitle")
-        self.btn_close = QPushButton("◂")
-        self.btn_close.setFixedSize(30, 30)
-        self.btn_close.setCursor(Qt.PointingHandCursor)
-        self.btn_close.setStyleSheet("border:none; color:gray; font-size:18px;")
-        
-        header.addWidget(title)
-        header.addStretch()
-        header.addWidget(self.btn_close)
+        # Cabeçalho limpo sem o botão
+        self.title_label = QLabel("PÁGINAS")
+        self.title_label.setObjectName("SidebarTitle")
         
         self.list = QListWidget()
         self.list.setDragEnabled(True)
         self.list.setAcceptDrops(True)
         self.list.setDragDropMode(QAbstractItemView.InternalMove)
-        
         self.list.model().rowsMoved.connect(lambda: QTimer.singleShot(100, self.on_reorder))
         
         self.btn_new = QPushButton("+ Nova Página")
         self.btn_new.setObjectName("NewPageBtn")
         self.btn_new.setCursor(Qt.PointingHandCursor)
         
-        layout.addLayout(header)
+        layout.addWidget(self.title_label)
         layout.addWidget(self.list)
         layout.addWidget(self.btn_new)
         
@@ -86,6 +79,7 @@ class Sidebar(QFrame):
         pid = item.data(Qt.UserRole)
         
         menu = QMenu(self)
+        menu.setStyleSheet("font-size: 13px; font-weight: normal;")
         ren = menu.addAction("Renomear")
         rem = menu.addAction("Excluir")
         
